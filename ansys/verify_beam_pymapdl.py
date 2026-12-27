@@ -23,7 +23,7 @@ def solve_in_ansys(mapdl, row):
     mapdl.et(1, "BEAM188")
     mapdl.sectype(1, "BEAM", "RECT")
     # 1x1 square section -> Izz = (1 * 1^3) / 12 = 1/12
-    mapdl.secdata(1.0, 1.0)
+    mapdl.secdata(0.1,1.0)
 
     for i in range(N_ELEM + 1):
         mapdl.n(i + 1, i * le, 0.0, 0.0)
@@ -33,7 +33,7 @@ def solve_in_ansys(mapdl, row):
         x_rel_mid = (e + 0.5) / N_ELEM
         EI_e = get_EI(x_rel_mid, row)
         # Multiply by 12 so E * Izz = (EI_e * 12) * (1/12) = EI_e
-        mapdl.mp("EX", mat_id, EI_e * 12.0)
+        mapdl.mp("EX", mat_id, EI_e * 12000.0)
         mapdl.mp("PRXY", mat_id, 0.3)
         mapdl.mat(mat_id)
         mapdl.e(e + 1, e + 2)
