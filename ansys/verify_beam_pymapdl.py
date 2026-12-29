@@ -6,11 +6,11 @@ from ansys.mapdl.core import launch_mapdl
 
 
 def solve_in_mapdl(mapdl, L, q, EI0, is_cracked, xc, depth, sigma, n_elem=60):
-    """Solves a 1D simply supported beam with spatially varying EI(x) using BEAM188."""
+    """Run a 1D simply supported beam with varying EI(x) in ANSYS BEAM188."""
     mapdl.clear()
     mapdl.prep7()
 
-    # Slender square cross-section to minimize Timoshenko shear effects
+    # small square section to keep shear deformation negligible
     b = 0.05
     h = 0.05
     I_sec = (b * h ** 3) / 12.0
@@ -19,12 +19,12 @@ def solve_in_mapdl(mapdl, L, q, EI0, is_cracked, xc, depth, sigma, n_elem=60):
     mapdl.sectype(1, "BEAM", "RECT")
     mapdl.secdata(b, h)
 
-    # Create nodes along X
+    # beam nodes along x
     x_nodes = np.linspace(0.0, L, n_elem + 1)
     for i, x in enumerate(x_nodes, start=1):
         mapdl.n(i, x, 0.0, 0.0)
 
-    # Assigns element-wise Young's modulus to match EI(x_mid)
+    # set element stiffness from EI at element midpoint
     for e in range(n_elem):
         x_mid_rel = (e + 0.5) / n_elem
         if is_cracked == 1:
@@ -39,21 +39,21 @@ def solve_in_mapdl(mapdl, L, q, EI0, is_cracked, xc, depth, sigma, n_elem=60):
         mapdl.mat(mat_id)
         mapdl.e(e + 1, e + 2)
 
-    # Simply supported boundary conditions in XY plane
-    # Left end: pin (UX, UY, UZ, ROTX, ROTY = 0; ROTZ free)
+    # simply supported boundary conditions
+    # pin at left end
     mapdl.d(1, "UX", 0.0)
     mapdl.d(1, "UY", 0.0)
     mapdl.d(1, "UZ", 0.0)
     mapdl.d(1, "ROTX", 0.0)
     mapdl.d(1, "ROTY", 0.0)
 
-    # Right end: roller (UY, UZ, ROTX, ROTY = 0; UX, ROTZ free)
+    # roller at right end
     mapdl.d(n_elem + 1, "UY", 0.0)
     mapdl.d(n_elem + 1, "UZ", 0.0)
     mapdl.d(n_elem + 1, "ROTX", 0.0)
     mapdl.d(n_elem + 1, "ROTY", 0.0)
 
-    # mapdl.f overwrites instead of adding, so apply each node's total load once
+    # apply total nodal load in one call since mapdl.f overwrites previous values
     elem_len = L / n_elem
     for i in range(1, n_elem + 2):
         if i == 1 or i == n_elem + 1:
@@ -97,7 +97,7 @@ def verify_sample(mapdl, row, truth_df, out_dir):
     print(f"  Max Abs Error : {max_abs_err:.6e}")
     print(f"  Rel L2 Error  : {rel_l2:.4f}%")
 
-    # Save individual comparison plot
+    # plot comparison for this beam
     plt.figure(figsize=(8, 5), dpi=180)
     plt.plot(x_rel_cpp, w_cpp, "k-", lw=2.2, label="C++ FEM Solver")
     plt.plot(x_rel_ansys, w_ansys, "r--", lw=2.0, label="ANSYS MAPDL (BEAM188)")
@@ -122,7 +122,7 @@ def main():
     samples = pd.read_csv("data/dataset_samples.csv")
     truth = pd.read_csv("data/dataset_truth.csv")
 
-    # Select 5 samples: 2 healthy + 3 cracked (deterministic seed)
+    # pick 2 healthy and 3 cracked beams to verify
     healthy_samples = samples[samples["is_cracked"] == 0].sample(n=2, random_state=42)
     cracked_samples = samples[samples["is_cracked"] == 1].sample(n=3, random_state=42)
     to_verify = pd.concat([healthy_samples, cracked_samples]).reset_index(drop=True)
@@ -138,7 +138,7 @@ def main():
         mapdl.exit()
         print("\nMAPDL exited cleanly.")
 
-    # Print final summary table and save to CSV in outputs/
+    # print summary and write csv
     res_df = pd.DataFrame(results)
     print("\n=== PyMAPDL Verification Summary (5 Samples) ===")
     print(res_df.to_string(index=False))

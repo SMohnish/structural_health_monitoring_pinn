@@ -10,7 +10,7 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
 def healthy_deflection(x_rel, L, q, EI0):
-    """Exact analytical Euler-Bernoulli deflection for a simply supported beam under uniform load q."""
+    """Analytical deflection of a simply supported beam under uniform load."""
     return (q * (L ** 4) / (24.0 * EI0)) * (x_rel ** 4 - 2.0 * x_rel ** 3 + x_rel)
 
 
@@ -21,10 +21,7 @@ def export_3d_beam_pointcloud_vtk(
     beam_width=0.18, beam_height=0.18,
     deflect_scale=1.0,
 ):
-    """
-    Generate a 3D beam-shaped point cloud (.vtk) colored by predicted stiffness EI(x)
-    and crack damage percentage so the beam shape & crack zone are clearly visible in ParaView.
-    """
+    """Write a 3D beam point cloud VTK file colored by predicted EI(x) and damage."""
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
 
     xs = np.linspace(0.0, L, nx)
@@ -46,7 +43,7 @@ def export_3d_beam_pointcloud_vtk(
             dmg = 0.0
 
         ei = EI0 * (1.0 - dmg)
-        y_shift = -w * deflect_scale  # negative so beam bends downward
+        y_shift = -w * deflect_scale  # downward deflection
 
         for y0 in ys:
             for z0 in zs:
@@ -94,8 +91,7 @@ def predict_and_export(model, scaler, label, row, sensors_df, out_dir):
     sensor_x_rel = s_df["x_rel"].values
     sensor_w_noisy = s_df["w_noisy"].values
 
-    # Exact same 19 features built in preprocessing.py:
-    # [L, q, EI0, nw_0..nw_7, dw_0..dw_7]
+    # build the 19 input features matching preprocess.py
     w_h_max = (5.0 * q * (L ** 4)) / (384.0 * EI0)
     w_h = healthy_deflection(sensor_x_rel, L, q, EI0)
     nw = sensor_w_noisy / w_h_max
@@ -141,7 +137,7 @@ def main():
     out_dir = "outputs_generalised"
     scaler = joblib.load(os.path.join(out_dir, "scaler.joblib"))
 
-    # Load saved weights into the imported architecture
+    # load trained model weights
     model = GeneralisedBeamNet(in_dim=19, dropout=0.15).to(device)
     model.load_state_dict(torch.load(os.path.join(out_dir, "best_generalised_net.pt"), map_location=device))
     model.eval()
@@ -149,7 +145,7 @@ def main():
     samples = pd.read_csv("data/dataset_samples.csv")
     sensors = pd.read_csv("data/dataset_sensors.csv")
 
-    # Pick 1 Healthy beam and 1 Cracked beam
+    # test on one healthy beam and one cracked beam
     healthy_row = samples[samples["is_cracked"] == 0].iloc[0]
     cracked_row = samples[samples["is_cracked"] == 1].iloc[0]
 

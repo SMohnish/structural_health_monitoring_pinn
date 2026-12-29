@@ -9,11 +9,11 @@
 
 namespace fs = std::filesystem;
 
-// Solve A * x = b using Gaussian elimination with partial pivoting
+// linear solver using Gaussian elimination with partial pivoting
 std::vector<double> solve_linear_system(std::vector<std::vector<double>> A, std::vector<double> b) {
     int n = static_cast<int>(b.size());
     for (int col = 0; col < n; ++col) {
-        // Find pivot
+        // find largest pivot in column
         int pivot = col;
         double max_val = std::abs(A[col][col]);
         for (int row = col + 1; row < n; ++row) {
@@ -53,7 +53,7 @@ double eval_ei(double x_rel, double EI0, int is_cracked, double xc, double depth
     return EI0 * (1.0 - crack);
 }
 
-// 1D Simply Supported Euler-Bernoulli Beam FEM (Hermite cubic elements)
+// 1D simply supported Euler-Bernoulli beam FEM using Hermite cubic elements
 void solve_beam_fem(
     double L, double q, double EI0,
     int is_cracked, double xc, double depth, double sigma,
@@ -97,7 +97,7 @@ void solve_beam_fem(
         }
     }
 
-    // Apply simply supported BCs: w(0) = 0 (dof 0), w(L) = 0 (dof 2 * n_elem)
+    // fix w(0) = 0 and w(L) = 0 for simple supports
     int fixed0 = 0;
     int fixed1 = 2 * n_elem;
     std::vector<int> free_dofs;
@@ -133,7 +133,7 @@ void solve_beam_fem(
     }
 }
 
-// Linear interpolation of w at target x_rel
+// linear interpolation of deflection w at x_rel
 double interp1d(const std::vector<double>& x, const std::vector<double>& y, double xq) {
     if (xq <= x.front()) return y.front();
     if (xq >= x.back()) return y.back();
@@ -145,10 +145,10 @@ double interp1d(const std::vector<double>& x, const std::vector<double>& y, doub
 
 int main() {
     const int n_samples = 1200;
-    const double healthy_ratio = 0.30;   // 30% healthy, 70% cracked
+    const double healthy_ratio = 0.30;   // 30% healthy, 70% cracked beams
     const int n_elem = 60;
     const int n_sensors = 8;
-    const double noise_std_pct = 0.005;  // 0.5% of max deflection
+    const double noise_std_pct = 0.005;  // Gaussian noise std as fraction of max deflection
     const std::string out_dir = "data";
 
     fs::create_directories(out_dir);
@@ -162,14 +162,14 @@ int main() {
     std::uniform_real_distribution<double> dist_sigma(0.02, 0.06);
     std::normal_distribution<double> dist_noise(0.0, 1.0);
 
-    // Build and shuffle class labels (0 = healthy, 1 = cracked)
+    // create and shuffle healthy/cracked labels
     int n_healthy = static_cast<int>(n_samples * healthy_ratio);
     int n_cracked = n_samples - n_healthy;
     std::vector<int> labels(n_samples, 1);
     for (int i = 0; i < n_healthy; ++i) labels[i] = 0;
     std::shuffle(labels.begin(), labels.end(), rng);
 
-    // Evenly spaced interior sensors along [0.10, 0.90]
+    // 8 sensor positions along [0.10, 0.90]
     std::vector<double> sensor_x(n_sensors);
     for (int i = 0; i < n_sensors; ++i) {
         sensor_x[i] = 0.10 + (0.80 * i) / (n_sensors - 1);

@@ -5,11 +5,11 @@ from ansys.mapdl.core import launch_mapdl
 
 
 def solve_in_mapdl(mapdl, L, q, EI0, is_cracked, xc, depth, sigma, n_elem=60):
-    """Solve a 1D simply supported beam with spatially varying EI(x) using BEAM188."""
+    """Run a 1D simply supported beam with varying EI(x) in ANSYS BEAM188."""
     mapdl.clear()
     mapdl.prep7()
 
-    # Slender square cross-section to minimize Timoshenko shear effects
+    # small square section to keep shear deformation negligible
     b = 0.05
     h = 0.05
     I_sec = (b * h ** 3) / 12.0
@@ -38,7 +38,7 @@ def solve_in_mapdl(mapdl, L, q, EI0, is_cracked, xc, depth, sigma, n_elem=60):
         mapdl.mat(mat_id)
         mapdl.e(e + 1, e + 2)
 
-    # Simply supported BCs in XY plane
+    # simply supported boundary conditions
     mapdl.d(1, "UX", 0.0)
     mapdl.d(1, "UY", 0.0)
     mapdl.d(1, "UZ", 0.0)
@@ -50,7 +50,7 @@ def solve_in_mapdl(mapdl, L, q, EI0, is_cracked, xc, depth, sigma, n_elem=60):
     mapdl.d(n_elem + 1, "ROTX", 0.0)
     mapdl.d(n_elem + 1, "ROTY", 0.0)
 
-    # Apply each node's total consistent load once (mapdl.f overwrites)
+    # apply total nodal load once since mapdl.f overwrites previous values
     elem_len = L / n_elem
     for i in range(1, n_elem + 2):
         if i == 1 or i == n_elem + 1:
@@ -73,13 +73,12 @@ def main():
     out_dir = "outputs_generalised"
     os.makedirs(out_dir, exist_ok=True)
 
-    # Exact values from your infer_single_beam.py output
-    # Sample ID 0 (Cracked)
+    # sample ID 0 (cracked) and sample ID 1 (healthy) values from inference.py
     L_0, q_0, EI0_0 = 2.778, 1.528, 11.995
     true_0 = dict(is_cracked=1, xc=0.2469, depth=0.1797, sigma=0.0588)
     pred_0 = dict(is_cracked=1, xc=0.3170, depth=0.2158, sigma=0.0373)
 
-    # Sample ID 1 (Healthy)
+    # sample ID 1 (healthy)
     L_1, q_1, EI0_1 = 2.375, 0.957, 14.346
     true_1 = dict(is_cracked=0, xc=0.0, depth=0.0, sigma=0.0)
 
@@ -87,7 +86,7 @@ def main():
     mapdl = launch_mapdl(run_location="outputs_generalised/mapdl_verify_run", override=True)
 
     try:
-        # 1. Verify Cracked Beam (ID 0): True vs Predicted crack in ANSYS
+        # compare true vs predicted crack response for sample ID 0 in MAPDL
         print("\nSolving Sample ID 0 (True Crack) in MAPDL...")
         x_rel, w_true, x_mid, ei_true = solve_in_mapdl(mapdl, L_0, q_0, EI0_0, **true_0)
 
@@ -100,7 +99,7 @@ def main():
         print(f"  Max |w_pred - w_true| : {max_abs_0:.6e} m")
         print(f"  Deflection Rel L2 Err : {rel_l2_0:.4f}%")
 
-        # Plot ID 0 comparison (Deflection + Stiffness)
+        # plot deflection and EI(x) comparison for sample ID 0
         fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(8, 7), dpi=180, sharex=True)
         ax1.plot(x_rel, w_true, "k-", lw=2.2, label="MAPDL — True Crack")
         ax1.plot(x_rel, w_pred, "r--", lw=2.0, label="MAPDL — Predicted Crack")
@@ -122,7 +121,7 @@ def main():
         plt.close()
         print(f"  Saved plot to {p0}")
 
-        # 2. Verify Healthy Beam (ID 1) against exact Euler-Bernoulli theory
+        # compare healthy MAPDL deflection for sample ID 1 against analytical curve
         print("\nSolving Sample ID 1 (Healthy) in MAPDL...")
         x_rel_1, w_h_mapdl, _, _ = solve_in_mapdl(mapdl, L_1, q_1, EI0_1, **true_1)
         w_h_exact = (q_1 * (L_1 ** 4) / (24.0 * EI0_1)) * (x_rel_1 ** 4 - 2.0 * x_rel_1 ** 3 + x_rel_1)

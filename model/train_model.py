@@ -59,6 +59,7 @@ def main():
     out_dir = "outputs_generalised"
     os.makedirs(out_dir, exist_ok=True)
 
+    # load train, validation, and test splits
     train_df = pd.read_csv(os.path.join(processed_dir, "train.csv"))
     val_df = pd.read_csv(os.path.join(processed_dir, "val.csv"))
     test_df = pd.read_csv(os.path.join(processed_dir, "test.csv"))
@@ -78,6 +79,7 @@ def main():
 
     print(f"Loaded splits | Train: {len(train_ds)} | Val: {len(val_ds)} | Test: {len(test_ds)} | Device: {device}")
 
+    # model, optimizer, scheduler, and losses
     model = GeneralisedBeamNet(in_dim=len(feature_cols), dropout=0.15).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-4)
 
@@ -101,6 +103,7 @@ def main():
 
             logits, preds = model(xb)
             l_cls = bce_loss(logits, yb_cls)
+            # mask regression loss so only cracked samples contribute
             mask = yb_cls
             per_sample_reg = reg_loss(preds, yb_reg).mean(dim=1, keepdim=True)
             l_reg = (per_sample_reg * mask).sum() / (mask.sum() + 1e-6)
@@ -143,7 +146,7 @@ def main():
             print(f"Early stopping triggered at epoch {epoch} (no improvement for {patience} epochs).")
             break
 
-    # Evaluate on Unseen Test Set
+    # evaluate best checkpoint on test set
     model.load_state_dict(torch.load(os.path.join(out_dir, "best_generalised_net.pt"), map_location=device))
     model.eval()
     all_probs, all_cls, all_preds, all_true = [], [], [], []
@@ -182,7 +185,7 @@ def main():
     print(f"Crack Depth MAE    : {depth_mae:.2f}%")
     print(f"Crack Width MAE    : {sigma_mae:.2f}% of beam length")
 
-    # Separate Diagnostic Plots
+    # save loss curve and parity plots
     plt.figure(figsize=(8, 5), dpi=180)
     plt.semilogy(history["train_loss"], label="Train Loss")
     plt.semilogy(history["val_loss"], label="Val Loss")

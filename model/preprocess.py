@@ -8,7 +8,7 @@ from sklearn.preprocessing import StandardScaler
 
 
 def healthy_deflection(x_rel, L, q, EI0):
-    """Exact analytical Euler-Bernoulli deflection for a simply supported beam under uniform load q."""
+    """Analytical deflection of a simply supported beam under uniform load."""
     return (q * (L ** 4) / (24.0 * EI0)) * (x_rel ** 4 - 2.0 * x_rel ** 3 + x_rel)
 
 
@@ -54,11 +54,7 @@ def build_feature_table(samples_path="data/dataset_samples.csv", sensors_path="d
 
 
 def export_pointcloud_vtk(df, out_path, title="Beam SHM Point Cloud"):
-    """
-    Export a split dataframe as a legacy ASCII VTK POLYDATA point cloud for ParaView.
-    3D Coordinates: (x_crack_rel, depth, sigma) -> healthy beams cluster at (0, 0, 0).
-    Point Data: is_cracked, L, q, EI0, sample_id
-    """
+    """Write crack parameter coordinates as a VTK point cloud for ParaView."""
     n_pts = len(df)
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
 
@@ -104,7 +100,7 @@ def main():
     has_both_classes = df["is_cracked"].nunique() > 1
     stratify_col = df["is_cracked"] if has_both_classes else None
 
-    # Shuffled stratified 70 / 15 / 15 split
+    # stratified 70/15/15 train/val/test split
     train_df, temp_df = train_test_split(
         df, test_size=0.30, random_state=42, shuffle=True, stratify=stratify_col
     )
@@ -117,13 +113,13 @@ def main():
     val_df = val_df.reset_index(drop=True)
     test_df = test_df.reset_index(drop=True)
 
-    # Fit StandardScaler ONLY on training features
+    # fit scaler on training set only
     scaler = StandardScaler()
     train_scaled = scaler.fit_transform(train_df[feature_cols].values)
     val_scaled = scaler.transform(val_df[feature_cols].values)
     test_scaled = scaler.transform(test_df[feature_cols].values)
 
-    # Save scaled feature columns with "scaled_" prefix or replace them directly
+    # store scaled columns with s_ prefix
     for idx, col in enumerate(feature_cols):
         train_df[f"s_{col}"] = train_scaled[:, idx]
         val_df[f"s_{col}"] = val_scaled[:, idx]
@@ -131,7 +127,7 @@ def main():
 
     scaled_cols = [f"s_{col}" for col in feature_cols]
 
-    # Save processed splits & scaler metadata
+    # write processed splits, scaler, and feature list
     train_df.to_csv(os.path.join(processed_dir, "train.csv"), index=False)
     val_df.to_csv(os.path.join(processed_dir, "val.csv"), index=False)
     test_df.to_csv(os.path.join(processed_dir, "test.csv"), index=False)
@@ -144,7 +140,7 @@ def main():
     print(f"  Train: {len(train_df)} | Val: {len(val_df)} | Test: {len(test_df)}")
     print(f"  Cracked ratio -> Train: {train_df['is_cracked'].mean():.2%} | Val: {val_df['is_cracked'].mean():.2%} | Test: {test_df['is_cracked'].mean():.2%}")
 
-    # Export separate VTK point clouds for Train, Val, and Test
+    # export train, val, and test point clouds to VTK
     print("\nExporting VTK point clouds...")
     export_pointcloud_vtk(train_df, os.path.join(vtk_dir, "train_pointcloud.vtk"), "Train Split")
     export_pointcloud_vtk(val_df, os.path.join(vtk_dir, "val_pointcloud.vtk"), "Val Split")

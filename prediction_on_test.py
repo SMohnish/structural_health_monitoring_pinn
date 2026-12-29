@@ -37,7 +37,7 @@ class GeneralisedBeamNet(nn.Module):
 
 
 def export_pointcloud_vtk(coords, scalars_dict, out_path, title="Beam SHM Point Cloud"):
-    """Export 3D coordinates (N, 3) as a legacy ASCII VTK POLYDATA point cloud."""
+    """Write 3D coordinates as a VTK point cloud."""
     n_pts = len(coords)
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
 
@@ -66,10 +66,7 @@ def export_pointcloud_vtk(coords, scalars_dict, out_path, title="Beam SHM Point 
 
 
 def export_error_lines_vtk(true_coords, pred_coords, scalars_dict, out_path, title="True vs Predicted Crack Vectors"):
-    """
-    Export line segments connecting each true crack (2*i) to its predicted crack (2*i + 1).
-    Point scalar `is_pred` = 0 for True, 1 for Predicted.
-    """
+    """Write line segments connecting true and predicted crack points in VTK."""
     n_pairs = len(true_coords)
     n_pts = n_pairs * 2
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
@@ -114,20 +111,20 @@ def main():
     vtk_dir = os.path.join(out_dir, "vtk")
     os.makedirs(vtk_dir, exist_ok=True)
 
-    # 1. Load test set and feature columns
+    # load test data and feature column names
     test_df = pd.read_csv(os.path.join(processed_dir, "test.csv"))
     with open(os.path.join(processed_dir, "feature_cols.json"), "r") as f:
         feature_cols = json.load(f)["scaled"]
 
     X_test = torch.tensor(test_df[feature_cols].values, dtype=torch.float32, device=device)
 
-    # 2. Load trained model checkpoint
+    # load trained model checkpoint
     model = GeneralisedBeamNet(in_dim=len(feature_cols), dropout=0.15).to(device)
     model_path = os.path.join(out_dir, "best_generalised_net.pt")
     model.load_state_dict(torch.load(model_path, map_location=device))
     model.eval()
 
-    # 3. Run inference
+    # predict crack status and parameters on test set
     with torch.no_grad():
         logits, preds = model(X_test)
         probs = torch.sigmoid(logits).cpu().numpy().flatten()
@@ -135,12 +132,12 @@ def main():
 
     pred_is_cracked = (probs >= 0.5).astype(int)
 
-    # Zero out predicted crack parameters for beams predicted as healthy
+    # set crack parameters to zero when predicted healthy
     xc_pred = np.where(pred_is_cracked == 1, preds_np[:, 0], 0.0)
     depth_pred = np.where(pred_is_cracked == 1, preds_np[:, 1], 0.0)
     sigma_pred = np.where(pred_is_cracked == 1, preds_np[:, 2], 0.0)
 
-    # 4. Save predictions CSV
+    # save test predictions table
     results_df = pd.DataFrame({
         "id": test_df["id"].values,
         "true_is_cracked": test_df["is_cracked"].astype(int).values,
@@ -160,7 +157,7 @@ def main():
     results_df.to_csv(csv_path, index=False)
     print(f"Saved test predictions to {csv_path}")
 
-    # Filter cracked beams (true == 1) for clean crack-space comparison
+    # keep true cracked beams for crack-space error analysis
     cracked = results_df[results_df["true_is_cracked"] == 1].reset_index(drop=True)
     true_coords = cracked[["true_xc", "true_depth", "true_sigma"]].values
     pred_coords = cracked[["pred_xc", "pred_depth", "pred_sigma"]].values
@@ -170,7 +167,7 @@ def main():
     depth_mae = cracked["depth_abs_err"].mean() * 100
     print(f"Test Accuracy: {acc:.2f}% | Cracked Loc MAE: {xc_mae:.2f}% | Depth MAE: {depth_mae:.2f}%")
 
-    # 5. Export VTK files
+    # export VTK point clouds and error vectors for ParaView
     print("\nExporting VTK files for ParaView...")
     common_scalars = {
         "sample_id": (cracked["id"].values, "int"),
